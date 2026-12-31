@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>بطاقات الجمل</title>
+  <style>
+    :root {
+      --bg:#070c18; --sheet:#111827; --line:#1f2937; --text:#f8fafc; --accent:#38bdf8;
+      --card-bg:#0d1b36; --card-grad-1:#13294b; --card-grad-2:#0b1730; --card-grad-3:#191538;
+      --card-glow:rgba(56,189,248,.28); --card-border:rgba(125,211,252,.45);
+      --tri-bg:#facc15;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI',Tahoma,sans-serif; }
+    body {
+      background:radial-gradient(circle at top,#172554 0%,var(--bg) 62%);
+      color:var(--text); min-height:100vh; display:flex; flex-direction:column;
+      align-items:center; justify-content:flex-start; padding:14px 18px 24px; gap:12px;
+    }
+    .composer { width:100%; max-width:420px; display:flex; flex-direction:column; gap:8px; }
+    .composer-row { display:flex; gap:8px; align-items:center; }
+    .composer input {
+      flex:1; padding:11px 14px; border-radius:14px; border:1px solid var(--line);
+      background:var(--sheet); color:#fff; font-size:.95rem; outline:none;
+    }
+    .composer input.en { direction:ltr; }
+    .composer input.note-hint::placeholder { color:rgba(148,163,184,.55); font-style:italic; }
+    .apply-btn {
+      padding:11px 14px; border-radius:14px; border:none; background:var(--accent);
+      color:#0b1120; font-weight:700; cursor:pointer;
+    }
+    .srs-banner, .recall-panel, .hidden-sentence-box, .voice-bar { display:none !important; }
+    .stage-nav { width:100%; max-width:560px; display:flex; align-items:center; justify-content:center; gap:10px; }
+    .stage { width:100%; max-width:420px; flex:1; }
+    .side-nav-btn {
+      width:52px; height:52px; padding:0; border-radius:16px; border:1px solid rgba(148,163,184,.3);
+      background:rgba(17,24,39,.92); color:#f8fafc; font-size:1.25rem; font-weight:700;
+      cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
+      transition:transform .15s ease, border-color .2s ease;
+    }
+    .side-nav-btn:hover { border-color:var(--accent); transform:translateY(-1px); }
+    .side-nav-btn.next-side { background:rgba(34,197,94,.16); border-color:rgba(74,222,128,.55); color:#bbf7d0; }
+    .side-nav-btn.prev-side { background:rgba(56,189,248,.14); border-color:rgba(125,211,252,.45); color:#bae6fd; }
+    @media (max-width:540px) {
+      .stage-nav { flex-wrap:wrap; max-width:420px; }
+      .stage { flex:1 1 100%; order:-1; }
+      .side-nav-btn { flex:1; height:44px; }
+    }
+    .card {
+      position:relative; width:100%; min-height:400px; border-radius:28px; padding:18px 16px 24px;
+      display:flex; flex-direction:column; justify-content:center; cursor:pointer;
+      background:linear-gradient(160deg,var(--card-grad-1) 0%,var(--card-grad-2) 55%,var(--card-grad-3) 100%);
+      border:2px solid var(--card-border); overflow:hidden; transition:transform .25s ease;
+      user-select:none; -webkit-user-select:none;
+    }
+    .card.busy { outline:2px solid rgba(56,189,248,.65); }
+    .card.shape-triangle, .card.triangle-mode { border-radius:0; border-color:transparent; background:transparent; }
+    .triangle-backdrop, .triangle-stroke { position:absolute; inset:0; pointer-events:none; z-index:0; opacity:0; transition:background-color .3s ease, opacity .3s ease; }
+    .card.triangle-mode .triangle-backdrop { opacity:1; background:var(--card-bg); clip-path:polygon(50% 2%, 2% 98%, 98% 98%); }
+    .card.triangle-mode.colored-tri .triangle-backdrop { background:var(--tri-bg); }
+    .card.triangle-mode .triangle-stroke { opacity:1; background:rgba(56,189,248,.65); clip-path:polygon(50% 0.8%, 0.5% 99.2%, 99.5% 99.2%); }
+    .action-dock {
+      width:100%; max-width:420px; display:grid; grid-template-columns:repeat(4,1fr); gap:8px;
+      background:var(--sheet); border:1px solid var(--line); border-radius:18px; padding:10px;
+    }
+    .dock-btn {
+      padding:10px 6px; border-radius:13px; border:1px solid rgba(255,255,255,.14);
+      background:rgba(30,41,59,.88); color:#fff; font-size:.82rem; font-weight:700; cursor:pointer;
+      display:flex; flex-direction:column; align-items:center; gap:4px;
+    }
+    .dock-btn:disabled { opacity:.42; cursor:not-allowed; }
+    .dock-btn.recording { background:#dc2626; border-color:#fca5a5; }
+    .words-stack {
+      position:relative; z-index:2; display:flex; flex-direction:column; align-items:center;
+      justify-content:center; gap:8px; padding:16px 12px; direction:ltr; width:100%;
+    }
+    .word-box {
+      opacity:1; display:inline-flex; align-items:center; justify-content:center; flex-wrap:wrap;
+      gap:5px; max-width:100%; padding:8px 16px; border-radius:14px;
+      border:2px solid rgba(255,255,255,.24); color:#0f172a; font-weight:900;
+      font-size:clamp(1.02rem,4.2vw,1.48rem); text-align:center;
+    }
+    .word-box.active-step { border-color:#ffffff; box-shadow:0 0 0 3px rgba(56,189,248,.65); transform:scale(1.04); }
+    .w-3d {
+      display:inline-block; padding:2px 10px; border-radius:10px;
+      background:linear-gradient(180deg,#fef08a 0%,#f59e0b 100%);
+      color:#090d16; border:2px solid #fff; cursor:pointer; touch-action:none;
+    }
+    .w-3d.masked { background:#0f172a; color:#fde047; border-color:#facc15; min-width:38px; }
+    .ar-note {
+      position:relative; z-index:2; direction:rtl; text-align:center;
+      color:#0f172a; background:rgba(255,255,255,.92); border-radius:14px;
+      padding:12px 14px; font-size:1.08rem; font-weight:800; line-height:1.7;
+      max-width:92%; margin:0 auto;
+    }
+    .drawer-toggle { background:rgba(255,255,255,.08); color:#cbd5e1; border:1px solid var(--line); padding:9px 16px; border-radius:999px; cursor:pointer; }
+    .drawer { display:none; width:100%; max-width:420px; background:var(--sheet); border:1px solid var(--line); border-radius:20px; padding:16px; flex-direction:column; gap:10px; }
+    .drawer.open { display:flex; }
+    .toggle-check { display:flex; align-items:center; gap:10px; font-size:.9rem; cursor:pointer; }
+    .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(2,6,23,.76); z-index:100; align-items:center; justify-content:center; padding:18px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-box { width:100%; max-width:380px; background:var(--sheet); border:1px solid var(--line); border-radius:22px; padding:18px; display:flex; flex-direction:column; gap:10px; }
+    .loc-option { padding:12px; border-radius:14px; border:1px solid var(--line); background:var(--bg); color:#fff; text-align:right; cursor:pointer; }
+    .modal-cancel { padding:9px; border-radius:12px; border:1px solid var(--line); background:transparent; color:#cbd5e1; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="composer">
+    <div class="composer-row">
+      <input id="sentenceInput" class="en" type="text" value="Convention for my (daughter)" onkeydown="if(event.key==='Enter') applySentence();">
+      <button class="apply-btn" type="button" onclick="applySentence()">عرض</button>
+    </div>
+    <input id="noteInput" type="text" placeholder="الترجمة أو الشرح (اختياري)..." oninput="onManualNoteInput()" onkeydown="if(event.key==='Enter') applySentence();">
+  </div>
+  <div class="stage-nav">
+    <button class="side-nav-btn prev-side" type="button" title="السابق" aria-label="السابق" onclick="goPrevCard()">⏮</button>
+    <div class="stage">
+      <div id="card" class="card shape-rounded" onclick="flipCard()">
+        <div class="triangle-stroke"></div>
+        <div class="triangle-backdrop"></div>
+        <div id="wordsStack" class="words-stack"></div>
+      </div>
+    </div>
+    <button class="side-nav-btn next-side" type="button" title="التالي" aria-label="التالي" onclick="advanceAfterRecording()">⏭</button>
+  </div>
+  <div class="action-dock">
+    <button id="micBtn" class="dock-btn" type="button" onclick="toggleRecording()"><span>🎤</span><span>تسجيل</span></button>
+    <button class="dock-btn" type="button" onclick="speakCurrent()"><span>🔊</span><span>سماع</span></button>
+    <button class="dock-btn" type="button" onclick="openSaveModal()"><span>💾</span><span>حفظ</span></button>
+    <button id="playRecBtn" class="dock-btn" type="button" onclick="playRecording()" disabled><span>▶</span><span>المسجل</span></button>
+  </div>
+  <button class="drawer-toggle" type="button" onclick="toggleDrawer()">إعدادات الخلفية</button>
+  <div id="drawer" class="drawer">
+    <label class="toggle-check"><input id="backwardBuildToggle" type="checkbox" checked><span>بناء عكسي ونطق كل مقطع قبل الترجمة</span></label>
+    <label class="toggle-check"><input id="autoSaveToggle" type="checkbox" checked><span>حفظ تلقائي</span></label>
+    <select id="persona" style="padding:8px;border-radius:10px;background:#070c18;color:#fff;">
+      <option value="male" selected>رجالي (US)</option>
+      <option value="female">نسائي (US)</option>
+      <option value="child">أطفال (US)</option>
+    </select>
+  </div>
+  <div id="saveModal" class="modal-backdrop" onclick="if(event.target===this) closeSaveModal()">
+    <div class="modal-box">
+      <button class="loc-option" type="button" onclick="saveToLocation('local')">حفظ محلي (المتصفح)</button>
+      <button class="loc-option" type="button" onclick="saveToLocation('file')">تنزيل ملف JSON</button>
+      <button class="modal-cancel" type="button" onclick="closeSaveModal()">إلغاء</button>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'word_boxes_cards_v19';
+    const NOTE_STAY_MS = 850;
+    const DEFAULT_NOTE_PLACEHOLDER = 'الترجمة أو الشرح (اختياري)...';
+    const MANUAL_NOTE_HINT = 'أضغط البطاقة لاظهار الترجمة';
+    const SHAPES = ['shape-rounded','shape-triangle'];
+    const TRIANGLE_COLORS = ['#facc15', '#38bdf8', '#4ade80', '#fb7185', '#c084fc', '#fb923c', '#2dd4bf'];
+    const PALETTES = [
+      { g1:'#13294b', g2:'#0b1730', g3:'#191538', b:'rgba(125,211,252,.5)', boxes:['#f3a59b','#99cc33','#f7e359','#c8b4dc','#66b878','#7dd3fc'] },
+      { g1:'#3b0764', g2:'#1e1b4b', g3:'#0f172a', b:'rgba(240,171,252,.55)', boxes:['#fb7185','#f472b6','#c084fc','#818cf8','#38bdf8','#2dd4bf'] }
+    ];
+    let saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+    let index = -1, shapeIdx = 0, palIdx = 0, triColorIdx = -1, lastTriangleColor = null;
+    let maskFeatured = false, showingNote = false, busySeq = false, suppressCardFlip = false;
+    let manualNoteHidden = false, manualNoteRevealedOnce = false;
+    let seqTimers = [], noteReturnTimer = null;
+    let mediaRecorder = null, recordStream = null, recordChunks = [], isRecording = false, currentAudioUrl = null;
+    const recordings = new Map(), noteCache = new Map();
+
+    const plainText = s => String(s || '').replace(/[()]/g, '').trim();
+    const keyOf = s => plainText(s).toLowerCase();
+    const currentSentence = () => (document.getElementById('sentenceInput').value || 'Convention for my (daughter)').trim();
+    const escapeHtml = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+    function syncNoteInputHint() {
+      const noteEl = document.getElementById('noteInput');
+      if (!noteEl) return;
+      const hasManual = Boolean(noteEl.value.trim());
+      if (hasManual && manualNoteHidden && !manualNoteRevealedOnce) {
+        noteEl.placeholder = MANUAL_NOTE_HINT;
+        noteEl.classList.add('note-hint');
+      } else {
+        noteEl.placeholder = DEFAULT_NOTE_PLACEHOLDER;
+        noteEl.classList.remove('note-hint');
+      }
+    }
+
+    function onManualNoteInput() {
+      const val = document.getElementById('noteInput').value.trim();
+      manualNoteHidden = Boolean(val);
+      manualNoteRevealedOnce = false;
+      syncNoteInputHint();
+    }
+
+    function clearSeqTimers() {
+      seqTimers.forEach(t => clearTimeout(t));
+      seqTimers = [];
+      clearTimeout(noteReturnTimer);
+      noteReturnTimer = null;
+    }
+
+    function pickNextTriangleColor() {
+      const candidates = TRIANGLE_COLORS.filter(c => c !== lastTriangleColor);
+      triColorIdx = (triColorIdx + 1) % candidates.length;
+      const chosen = candidates[triColorIdx] || '#38bdf8';
+      lastTriangleColor = chosen;
+      document.documentElement.style.setProperty('--tri-bg', chosen);
+      return chosen;
+    }
+
+    function applyTheme(step = 0, keepColoredTri = false) {
+      shapeIdx = (shapeIdx + step + SHAPES.length) % SHAPES.length;
+      palIdx = (palIdx + step + PALETTES.length) % PALETTES.length;
+      const card = document.getElementById('card');
+      card.classList.remove('shape-rounded','shape-triangle','triangle-mode','colored-tri');
+      card.classList.add(SHAPES[shapeIdx]);
+      if (SHAPES[shapeIdx] === 'shape-triangle' || keepColoredTri) {
+        card.classList.add('triangle-mode');
+      }
+      if (keepColoredTri) {
+        pickNextTriangleColor();
+        card.classList.add('colored-tri');
+      }
+      const p = PALETTES[palIdx];
+      document.documentElement.style.setProperty('--card-grad-1', p.g1);
+      document.documentElement.style.setProperty('--card-grad-2', p.g2);
+      document.documentElement.style.setProperty('--card-grad-3', p.g3);
+      document.documentElement.style.setProperty('--card-border', p.b);
+    }
+
+    function parseTokens(sentence) {
+      const parts = sentence.split(/(\([^)]+\))/g).filter(Boolean);
+      const out = [];
+      for (const part of parts) {
+        const m = part.match(/^\(([^)]+)\)$/);
+        const feat = Boolean(m);
+        (m ? m[1] : part).trim().split(/\s+/).filter(Boolean).forEach(w => out.push({ text:w, feat }));
+      }
+      return out;
+    }
+
+    function buildBox(slice, color, masked) {
+      const box = document.createElement('div');
+      box.className = 'word-box';
+      box.style.backgroundColor = color;
+      slice.forEach((t, idx) => {
+        if (idx) box.appendChild(document.createTextNode(' '));
+        if (t.feat) {
+          const sp = document.createElement('span');
+          sp.className = masked ? 'w-3d masked' : 'w-3d';
+          sp.textContent = masked ? '?' : t.text;
+
+          const revealHold = e => {
+            e.stopPropagation();
+            e.preventDefault();
+            suppressCardFlip = true;
+            sp.classList.remove('masked');
+            sp.textContent = t.text;
+            speak(t.text);
+          };
+          const hideRelease = e => {
+            if (e) { e.stopPropagation(); }
+            if (maskFeatured) {
+              sp.classList.add('masked');
+              sp.textContent = '?';
+            }
+            setTimeout(() => { suppressCardFlip = false; }, 120);
+          };
+
+          sp.addEventListener('pointerdown', revealHold);
+          sp.addEventListener('pointerup', hideRelease);
+          sp.addEventListener('pointercancel', hideRelease);
+          sp.addEventListener('pointerleave', hideRelease);
+          sp.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); });
+          box.appendChild(sp);
+        } else box.appendChild(document.createTextNode(t.text));
+      });
+      return box;
+    }
+
+    function renderSentence(sentence) {
+      clearSeqTimers(); busySeq = false; showingNote = false;
+      document.getElementById('card').classList.remove('busy');
+      const wrap = document.getElementById('wordsStack');
+      const pal = PALETTES[palIdx].boxes;
+      const tokens = parseTokens(sentence);
+      wrap.innerHTML = '';
+      if (!tokens.length) return;
+      for (let i = 1; i <= tokens.length; i++) {
+        wrap.appendChild(buildBox(tokens.slice(0, i), pal[(i - 1) % pal.length], maskFeatured));
+      }
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window) || !text) return;
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        const v = document.getElementById('persona').value;
+        u.pitch = v === 'child' ? 1.45 : v === 'female' ? 1.15 : 0.85;
+        u.rate = 0.94;
+        speechSynthesis.speak(u);
+      } catch {}
+    }
+    const speakCurrent = () => speak(plainText(currentSentence()));
+
+    async function fetchTranslation(sentence) {
+      const manual = document.getElementById('noteInput').value.trim();
+      if (manual) return manual;
+      const clean = plainText(sentence);
+      const k = keyOf(clean);
+      if (noteCache.has(k)) return noteCache.get(k);
+      try {
+        const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=en|ar`);
+        const data = await res.json();
+        const tr = data?.responseData?.translatedText?.trim();
+        if (tr && !tr.toLowerCase().includes('mymemory warning')) { noteCache.set(k, tr); return tr; }
+      } catch {}
+      return 'ترجمة غير متاحة';
+    }
+
+    function showNoteThenReturn(sentence, notePromise) {
+      const wrap = document.getElementById('wordsStack');
+      showingNote = true;
+      clearTimeout(noteReturnTimer);
+
+      notePromise.then(tr => {
+        if (!showingNote) return;
+        wrap.innerHTML = `<div class="ar-note">${escapeHtml(tr)}</div>`;
+      });
+
+      noteReturnTimer = setTimeout(() => {
+        showingNote = false;
+        manualNoteRevealedOnce = true;
+        syncNoteInputHint();
+        maskFeatured = true;
+        applyTheme(1, true);
+        renderSentence(sentence);
+      }, NOTE_STAY_MS);
+    }
+
+    function runBackwardBeforeNote(sentence, notePromise) {
+      clearSeqTimers();
+      const tokens = parseTokens(sentence);
+      if (!tokens.length) { showNoteThenReturn(sentence, notePromise); return; }
+      const wrap = document.getElementById('wordsStack');
+      const card = document.getElementById('card');
+      const pal = PALETTES[palIdx].boxes;
+      const slices = [];
+      for (let i = tokens.length - 1; i >= 0; i--) slices.push(tokens.slice(i));
+
+      busySeq = true;
+      card.classList.add('busy');
+      let elapsed = 0;
+
+      slices.forEach((slice, idx) => {
+        const delay = elapsed;
+        const stepMs = Math.max(850, slice.length * 360);
+        elapsed += stepMs;
+        seqTimers.push(setTimeout(() => {
+          wrap.innerHTML = '';
+          const box = buildBox(slice, pal[idx % pal.length], maskFeatured);
+          box.classList.add('active-step');
+          wrap.appendChild(box);
+          speak(slice.map(t => t.text).join(' '));
+        }, delay));
+      });
+
+      seqTimers.push(setTimeout(() => {
+        busySeq = false;
+        card.classList.remove('busy');
+        showNoteThenReturn(sentence, notePromise);
+      }, elapsed + 250));
+    }
+
+    function flipCard() {
+      if (suppressCardFlip || busySeq || showingNote) return;
+      const s = currentSentence();
+      const notePromise = fetchTranslation(s);
+      if (document.getElementById('backwardBuildToggle')?.checked) {
+        runBackwardBeforeNote(s, notePromise);
+      } else {
+        showNoteThenReturn(s, notePromise);
+      }
+    }
+
+    function autoSave() {
+      if (!document.getElementById('autoSaveToggle')?.checked) return;
+      const s = currentSentence();
+      const k = keyOf(s);
+      const payload = { sentence:s, note:document.getElementById('noteInput').value.trim() };
+      const i = saved.findIndex(x => keyOf(x.sentence) === k);
+      if (i >= 0) saved[i] = payload; else saved.unshift(payload);
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
+    }
+
+    function syncAudio() {
+      currentAudioUrl = recordings.get(keyOf(currentSentence())) || null;
+      document.getElementById('playRecBtn').disabled = !currentAudioUrl;
+    }
+
+    function applySentence() {
+      const hasManual = Boolean(document.getElementById('noteInput').value.trim());
+      manualNoteHidden = hasManual;
+      manualNoteRevealedOnce = false;
+      syncNoteInputHint();
+      maskFeatured = false;
+      applyTheme(1, false); autoSave(); renderSentence(currentSentence()); syncAudio();
+    }
+    function loadAt(i) {
+      if (!saved.length) return;
+      index = (i + saved.length) % saved.length;
+      document.getElementById('sentenceInput').value = saved[index].sentence;
+      const noteVal = saved[index].note || '';
+      document.getElementById('noteInput').value = noteVal;
+      manualNoteHidden = Boolean(noteVal.trim());
+      manualNoteRevealedOnce = false;
+      syncNoteInputHint();
+      maskFeatured = false;
+      applyTheme(1, false); renderSentence(saved[index].sentence); syncAudio();
+    }
+    const goPrevCard = () => { autoSave(); saved.length ? loadAt(index - 1) : applySentence(); };
+    const advanceAfterRecording = () => { autoSave(); saved.length ? loadAt(index + 1) : applySentence(); };
+    const toggleDrawer = () => document.getElementById('drawer').classList.toggle('open');
+    const openSaveModal = () => document.getElementById('saveModal').classList.add('open');
+    const closeSaveModal = () => document.getElementById('saveModal').classList.remove('open');
+    function saveToLocation(type) {
+      autoSave();
+      if (type === 'file') {
+        const b = new Blob([JSON.stringify({ sentence:currentSentence(), note:document.getElementById('noteInput').value.trim() }, null, 2)], { type:'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'card.json'; a.click();
+      }
+      closeSaveModal();
+    }
+
+    async function toggleRecording() {
+      const btn = document.getElementById('micBtn');
+      const k = keyOf(currentSentence());
+      if (isRecording) {
+        isRecording = false; btn.classList.remove('recording');
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+        return;
+      }
+      try {
+        recordStream = await navigator.mediaDevices.getUserMedia({ audio:true });
+        recordChunks = [];
+        mediaRecorder = new MediaRecorder(recordStream);
+        mediaRecorder.ondataavailable = e => { if (e.data.size) recordChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          recordStream.getTracks().forEach(t => t.stop());
+          if (recordChunks.length) {
+            const url = URL.createObjectURL(new Blob(recordChunks, { type:mediaRecorder.mimeType || 'audio/webm' }));
+            recordings.set(k, url); currentAudioUrl = url; document.getElementById('playRecBtn').disabled = false;
+          }
+        };
+        mediaRecorder.start(); isRecording = true; btn.classList.add('recording');
+      } catch {}
+    }
+    const playRecording = () => { if (currentAudioUrl) new Audio(currentAudioUrl).play().catch(() => {}); };
+
+    manualNoteHidden = Boolean(document.getElementById('noteInput').value.trim());
+    syncNoteInputHint();
+    applyTheme(0, false);
+    renderSentence(currentSentence());
+    syncAudio();
+  </script>
+</body>
+</html>
